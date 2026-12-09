@@ -1,4 +1,3 @@
-
 # Environment variables and secrets
 .env
 .env.*
@@ -26,6 +25,7 @@ htmlcov/
 # IDE and OS
 .DS_Store
 .vscode/
-# Local AI coding assistant symlinks
+
+# Local AI coding assistant configuration
 .agents/
 .claude/

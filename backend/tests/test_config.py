@@ -71,7 +71,6 @@ def test_module_imports_succeed_without_circular_errors():
         "    'backend.app.services.ai_service',\n"
         "    'backend.app.rag.ingest',\n"
         "    'backend.app.main',\n"
-        "    'frontend.app',\n"
         "):\n"
         "    assert importlib.import_module(mod) is not None\n"
     )

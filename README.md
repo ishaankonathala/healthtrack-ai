@@ -159,7 +159,7 @@ healthtrack-ai/
 
 6. **Start the FastAPI backend**
    ```bash
-   .venv/bin/uvicorn backend.app.main:app --reload
+   .venv/bin/uvicorn backend.app.main:app --reload --port 8001
    ```
 
 7. **Start the Streamlit frontend (in a separate terminal)**
@@ -169,7 +169,7 @@ healthtrack-ai/
 
 8. **Access the application**
    - **Streamlit Dashboard:** `http://localhost:8501`
-   - **FastAPI Interactive Swagger Docs:** `http://127.0.0.1:8000/docs`
+   - **FastAPI Interactive Swagger Docs:** `http://127.0.0.1:8001/docs`
 
 ---
 

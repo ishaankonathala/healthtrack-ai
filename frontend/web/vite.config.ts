@@ -16,19 +16,19 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 5173,
+    port: 5174,
     strictPort: true,
     proxy: {
-      '/health': 'http://127.0.0.1:8000',
+      '/health': 'http://127.0.0.1:8001',
       '/api-root': {
-        target: 'http://127.0.0.1:8000',
+        target: 'http://127.0.0.1:8001',
         rewrite: (path) => path.replace(/^\/api-root$/, '/'),
       },
-      '/symptoms': 'http://127.0.0.1:8000',
-      '/mood-sleep': 'http://127.0.0.1:8000',
-      '/analytics': 'http://127.0.0.1:8000',
-      '/ai': 'http://127.0.0.1:8000',
-      '/rag': 'http://127.0.0.1:8000',
+      '/symptoms': 'http://127.0.0.1:8001',
+      '/mood-sleep': 'http://127.0.0.1:8001',
+      '/analytics': 'http://127.0.0.1:8001',
+      '/ai': 'http://127.0.0.1:8001',
+      '/rag': 'http://127.0.0.1:8001',
     },
   },
 })
