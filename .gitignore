@@ -28,4 +28,8 @@ htmlcov/
 
 # Local AI coding assistant configuration
 .agents/
+.claude/.[!.]*/skills/
 .claude/
+
+# Local AI coding-agent skills
+.[!.]*/skills/
