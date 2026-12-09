@@ -5,8 +5,16 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+export type AtlasSystemMeta = {
+  id: string
+  label: string
+  structureCount?: number
+  triangles?: number
+}
+
 type AtlasManifest = {
   bounds: { min: [number, number, number]; max: [number, number, number] }
+  systems?: AtlasSystemMeta[]
 }
 
 type ViewerRuntime = {
@@ -25,6 +33,18 @@ type ViewerRuntime = {
 }
 
 type ViewerStatus = 'loading-manifest' | 'loading-model' | 'loaded' | 'error'
+
+const systemDisplayNames: Record<string, string> = {
+  muscular: 'Muscular system',
+  skeletal: 'Skeletal system',
+  cardiovascular: 'Cardiovascular system',
+  respiratory: 'Respiratory system',
+  nervous: 'Nervous system',
+  digestive: 'Digestive system',
+  urinary: 'Urinary system',
+  integumentary: 'Integumentary (skin)',
+  other: 'Endocrine & sensory',
+}
 
 function disposeModel(model: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>()
@@ -64,9 +84,18 @@ function readManifestBounds(manifest: AtlasManifest) {
   return { center, radius }
 }
 
-export default function AnatomyViewer({ selectedSystem }: { selectedSystem: string }) {
+export default function AnatomyViewer({
+  selectedSystem,
+  onManifestLoaded,
+}: {
+  selectedSystem: string
+  onManifestLoaded?: (systems: AtlasSystemMeta[]) => void
+}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const runtimeRef = useRef<ViewerRuntime | null>(null)
+  const onManifestLoadedRef = useRef(onManifestLoaded)
+  onManifestLoadedRef.current = onManifestLoaded
+
   const [manifestReady, setManifestReady] = useState(false)
   const [retryVersion, setRetryVersion] = useState(0)
   const [manifestRetryVersion, setManifestRetryVersion] = useState(0)
@@ -93,19 +122,23 @@ export default function AnatomyViewer({ selectedSystem }: { selectedSystem: stri
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.12
+    renderer.toneMappingExposure = 1.05
     renderer.setClearColor(0x000000, 0)
     renderer.domElement.className = 'anatomy-canvas'
     renderer.domElement.setAttribute('aria-label', 'Interactive 3D anatomy model')
     host.prepend(renderer.domElement)
 
-    scene.add(new THREE.HemisphereLight(0xd9f2ff, 0x1b2630, 1.55))
-    const keyLight = new THREE.DirectionalLight(0xf1fbff, 2.0)
+    // Balanced daylight clinical studio lighting for crisp anatomical readability on light surfaces
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xc7d4df, 1.75))
+    const keyLight = new THREE.DirectionalLight(0xfffdf9, 1.85)
     keyLight.position.set(2.5, 4.5, 4)
     scene.add(keyLight)
-    const fillLight = new THREE.DirectionalLight(0x55daca, 0.65)
-    fillLight.position.set(-3.2, 1.3, 2.4)
+    const fillLight = new THREE.DirectionalLight(0xd8edf3, 0.85)
+    fillLight.position.set(-3.2, 1.8, 2.4)
     scene.add(fillLight)
+    const rimLight = new THREE.DirectionalLight(0xeef5fa, 0.6)
+    rimLight.position.set(0, 2.4, -3.6)
+    scene.add(rimLight)
 
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
@@ -169,6 +202,9 @@ export default function AnatomyViewer({ selectedSystem }: { selectedSystem: stri
         controls.maxDistance = Math.max(8.5, radius * 6)
         controls.update()
         controls.saveState()
+        if (Array.isArray(manifest.systems)) {
+          onManifestLoadedRef.current?.(manifest.systems)
+        }
         setManifestReady(true)
       })
       .catch((manifestError: unknown) => {
@@ -254,10 +290,63 @@ export default function AnatomyViewer({ selectedSystem }: { selectedSystem: stri
     setRetryVersion((version) => version + 1)
   }
 
-  return <div ref={hostRef} className="anatomy-viewer-host">
-    <div className="viewer-live-badge"><span className={`viewer-state-dot ${status === 'loaded' ? 'viewer-state-loaded' : status === 'error' ? 'viewer-state-error' : ''}`} />{status === 'loaded' ? `${selectedSystem.toUpperCase()} · LOADED` : status === 'error' ? 'LOAD ERROR' : status === 'loading-manifest' ? 'READING ATLAS BOUNDS' : `LOADING ${selectedSystem.toUpperCase()}`}</div>
-    <button className="viewer-reset-button" onClick={resetCamera} aria-label="Reset camera position"><RotateCcw size={13} /> Reset camera</button>
-    {(status === 'loading-manifest' || status === 'loading-model') && <div className="viewer-loading-overlay" role="status"><span className="viewer-spinner" /><strong>{status === 'loading-manifest' ? 'Preparing the anatomy atlas' : `Loading ${selectedSystem} system`}</strong><span>{progress === null ? 'Opening the original compressed model…' : `${progress}% loaded`}</span></div>}
-    {status === 'error' && <div className="viewer-error-overlay" role="alert"><div className="viewer-error-icon">!</div><strong>Atlas could not load</strong><p>{error}</p><button onClick={retry}>Retry model</button></div>}
-  </div>
+  const systemLabel = systemDisplayNames[selectedSystem] ?? selectedSystem
+
+  return (
+    <div ref={hostRef} className="anatomy-viewer-host">
+      <div className="viewer-live-badge" aria-live="polite">
+        <span
+          aria-hidden="true"
+          className={`viewer-state-dot ${
+            status === 'loaded'
+              ? 'viewer-state-loaded'
+              : status === 'error'
+                ? 'viewer-state-error'
+                : ''
+          }`}
+        />
+        <span>
+          {status === 'loaded'
+            ? `${systemLabel} ready`
+            : status === 'error'
+              ? 'Load error'
+              : status === 'loading-manifest'
+                ? 'Reading atlas bounds…'
+                : `Loading ${systemLabel.toLowerCase()}…`}
+        </span>
+      </div>
+      <button
+        type="button"
+        className="viewer-reset-button"
+        onClick={resetCamera}
+        aria-label="Reset 3D camera view"
+      >
+        <RotateCcw size={14} aria-hidden="true" />
+        <span>Reset view</span>
+      </button>
+      {(status === 'loading-manifest' || status === 'loading-model') && (
+        <div className="viewer-loading-overlay" role="status">
+          <span className="viewer-spinner" aria-hidden="true" />
+          <strong>
+            {status === 'loading-manifest'
+              ? 'Preparing anatomy atlas…'
+              : `Loading ${systemLabel.toLowerCase()}…`}
+          </strong>
+          <span>
+            {progress === null
+              ? 'Opening compressed Z-Anatomy mesh…'
+              : `${progress}% loaded`}
+          </span>
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="viewer-error-overlay" role="alert">
+          <div className="viewer-error-icon" aria-hidden="true">!</div>
+          <strong>Anatomy atlas could not load</strong>
+          <p>{error}</p>
+          <button type="button" onClick={retry}>Retry model</button>
+        </div>
+      )}
+    </div>
+  )
 }
