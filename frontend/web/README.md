@@ -5,7 +5,7 @@
 Start FastAPI in one terminal:
 
 ```bash
-.venv/bin/uvicorn backend.app.main:app --reload
+.venv/bin/uvicorn backend.app.main:app --reload --port 8001
 ```
 
 Start the React app in another:
@@ -16,7 +16,7 @@ npm install
 npm run dev
 ```
 
-Vite proxies `/api-root` (rewritten to `/`), `/health`, `/symptoms`, `/analytics`, `/ai`, and `/rag` to `http://127.0.0.1:8000` during development. To use a different API origin, set `VITE_API_BASE_URL` in the frontend environment; the value is public configuration, not a secret. In production, route these API paths through the frontend’s origin. A separate backend origin also needs CORS permission; the existing FastAPI app does not configure CORS.
+Vite proxies `/api-root` (rewritten to `/`), `/health`, `/symptoms`, `/analytics`, `/ai`, and `/rag` to `http://127.0.0.1:8001` during development. To use a different API origin, set `VITE_API_BASE_URL` in the frontend environment; the value is public configuration, not a secret. In production, route these API paths through the frontend’s origin. A separate backend origin also needs CORS permission; the existing FastAPI app does not configure CORS.
 
 ## Patient selection
 

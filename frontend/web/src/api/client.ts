@@ -177,7 +177,7 @@ export class ApiError extends Error {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
 const DEFAULT_TIMEOUT_MS = 10_000
-const AI_TIMEOUT_MS = 45_000
+const AI_TIMEOUT_MS = 120_000
 const HEALTH_INTELLIGENCE_TIMEOUT_MS = 90_000
 
 function formatValidationDetail(detail: FastApiValidationDetail): string {
@@ -236,7 +236,7 @@ async function requestJson<T>(
       if (options.signal?.aborted) throw error
       throw new ApiError('The request timed out. Check the backend and try again.')
     }
-    throw new ApiError('Could not reach the HealthTrack API. Check that FastAPI is running on port 8000.')
+    throw new ApiError('Could not reach the HealthTrack API. Check that FastAPI is running on port 8001.')
   } finally {
     window.clearTimeout(timeout)
     options.signal?.removeEventListener('abort', abortFromCaller)
@@ -278,4 +278,4 @@ export const api = {
   askHealthQuestion: (question: string) => requestJson<RAGAnswer>('/rag/ask', { method: 'POST', body: { question }, timeoutMs: AI_TIMEOUT_MS }),
 }
 
-export const apiBaseUrl = API_BASE_URL || 'Vite proxy → http://127.0.0.1:8000'
+export const apiBaseUrl = API_BASE_URL || 'Vite proxy → http://127.0.0.1:8001'
