@@ -279,6 +279,11 @@ class RAGAskRequest(BaseModel):
         max_length=1000,
         description="Non-empty health education question",
     )
+    patient_id: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Optional selected patient ID for retrieving that patient's recorded symptoms",
+    )
 
     @field_validator("question")
     @classmethod
@@ -287,6 +292,14 @@ class RAGAskRequest(BaseModel):
         if not stripped:
             raise ValueError("Question must not be empty or whitespace-only")
         return stripped
+
+    @field_validator("patient_id")
+    @classmethod
+    def normalize_patient_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
 
 
 class RAGSource(BaseModel):

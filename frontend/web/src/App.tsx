@@ -1745,7 +1745,7 @@ function SummaryPage({ patientId }: { patientId: string }) {
   )
 }
 
-function EducationPage() {
+function EducationPage({ patientId }: { patientId: string }) {
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState<Awaited<ReturnType<typeof api.askHealthQuestion>> | null>(null)
   const [loading, setLoading] = useState(false)
@@ -1762,7 +1762,7 @@ function EducationPage() {
     requestLock.current = true
     setLoading(true)
     setAnswer(null)
-    try { setAnswer(await api.askHealthQuestion(cleaned)) }
+    try { setAnswer(await api.askHealthQuestion(cleaned, patientId || undefined)) }
     catch (requestError) { setError(errorMessage(requestError, 'rag')) }
     finally { requestLock.current = false; setLoading(false) }
   }
@@ -1773,7 +1773,9 @@ function EducationPage() {
       <div className="education-content">
         <div className="panel-kicker"><span className="kicker-sparkle"><Sparkles size={13} /></span> Grounded health information</div>
         <h2>Curiosity is a good<br /><span>place to start.</span></h2>
-        <p>Ask a general health question and explore an answer grounded in curated MedlinePlus resources.</p>
+        <p>{patientId
+          ? 'Ask a health question using curated MedlinePlus resources and, when relevant, this patient’s recorded symptoms.'
+          : 'Ask a general health question and explore an answer grounded in curated MedlinePlus resources.'}</p>
         <form onSubmit={submitQuestion}>
           <div className="education-search">
             <Search size={18} />
@@ -1823,7 +1825,7 @@ function PageContent({
     case 'summary':
       return <SummaryPage patientId={patientId} />
     case 'education':
-      return <EducationPage />
+      return <EducationPage patientId={patientId} />
   }
 }
 

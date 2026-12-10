@@ -1,10 +1,17 @@
 import pytest
+from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
+from backend.app import main as main_module
+from backend.app.database import Base, get_db
 from backend.app.main import app
+from backend.app.models import SymptomLog
+from backend.app.routers.rag import _patient_symptom_context
 from backend.app.rag import chains, ingest, retriever
 
 
@@ -12,6 +19,46 @@ from backend.app.rag import chains, ingest, retriever
 def temp_chroma_dir(tmp_path):
     """Provide an isolated temporary ChromaDB directory."""
     return tmp_path / "chroma_test_db"
+
+
+@pytest.fixture()
+def patient_client(tmp_path, monkeypatch):
+    """Provide a test client with an isolated SQLite database for patient records."""
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'rag_patient_test.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+    def override_get_db():
+        db = session_factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    main_module.app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(main_module.app) as test_client:
+            yield test_client, session_factory
+    finally:
+        main_module.app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def _add_symptom(session_factory, patient_id: str, description: str, severity: int = 4):
+    with session_factory() as db:
+        db.add(
+            SymptomLog(
+                patient_id=patient_id,
+                symptom_description=description,
+                severity=severity,
+                timestamp=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            )
+        )
+        db.commit()
 
 
 def test_ingest_and_duplicate_prevention(temp_chroma_dir):
@@ -178,3 +225,62 @@ def test_format_context_groups_duplicate_sources_and_matches_source_list(monkeyp
     assert resp.sources[0].url == "https://medlineplus.gov/headache.html"
     assert resp.sources[1].title == "MedlinePlus - Fever"
     assert resp.sources[1].url == "https://medlineplus.gov/fever.html"
+
+
+def test_patient_symptom_retrieval_is_scoped_to_requested_patient(patient_client):
+    _, session_factory = patient_client
+    _add_symptom(session_factory, "patient-a", "Headache", severity=7)
+    _add_symptom(session_factory, "patient-b", "Private patient B symptom", severity=10)
+
+    with session_factory() as db:
+        context = _patient_symptom_context(db, "patient-a")
+
+    assert "Headache" in context
+    assert "severity 7/10" in context
+    assert "Private patient B symptom" not in context
+
+
+def test_patient_question_prompt_never_contains_another_patients_records(patient_client, monkeypatch):
+    client, session_factory = patient_client
+    _add_symptom(session_factory, "patient-a", "Headaches on several mornings", severity=6)
+    _add_symptom(session_factory, "patient-b", "Private patient B symptom", severity=10)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key")
+    monkeypatch.setattr(chains, "retrieve_relevant_chunks", lambda **kwargs: [])
+
+    captured = {}
+
+    def fake_build_llm(api_key: str, model: str):
+        def invoke(prompt_value):
+            captured["prompt"] = prompt_value.to_string()
+            return AIMessage(content="The selected patient recorded headaches at severity 6/10.")
+
+        return RunnableLambda(invoke)
+
+    monkeypatch.setattr(chains, "_build_llm", fake_build_llm)
+    response = client.post(
+        "/rag/ask",
+        json={"question": "What symptoms did I record?", "patient_id": "patient-a"},
+    )
+
+    assert response.status_code == 200
+    assert "Headaches on several mornings" in captured["prompt"]
+    assert "Private patient B symptom" not in captured["prompt"]
+    assert "Patient-Recorded Symptom Context" in captured["prompt"]
+    assert "The selected patient recorded headaches" in response.json()["answer"]
+
+
+def test_selected_patient_with_no_records_is_disclosed(patient_client, monkeypatch):
+    client, _ = patient_client
+    monkeypatch.setattr(chains, "retrieve_relevant_chunks", lambda **kwargs: [])
+
+    response = client.post(
+        "/rag/ask",
+        json={"question": "What symptoms have I recorded?", "patient_id": "empty-patient"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answer"].startswith(
+        "No symptom records were found for the selected patient (empty-patient)."
+    )
+    assert response.json()["answer"].endswith(chains.INSUFFICIENT_INFO_ANSWER)
+    assert response.json()["sources"] == []

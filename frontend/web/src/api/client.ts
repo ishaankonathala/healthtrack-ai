@@ -275,7 +275,11 @@ export const api = {
   },
   generateSummary: (patientId: string) => requestJson<AISummary>(patientPath(patientId, 'ai/summary'), { method: 'POST', timeoutMs: AI_TIMEOUT_MS }),
   generateHealthIntelligence: (patientId: string, body: { date_from: string; date_to: string; educational_question?: string }) => requestJson<HealthIntelligenceResponse>(patientPath(patientId, 'ai/health-intelligence'), { method: 'POST', body, timeoutMs: HEALTH_INTELLIGENCE_TIMEOUT_MS }),
-  askHealthQuestion: (question: string) => requestJson<RAGAnswer>('/rag/ask', { method: 'POST', body: { question }, timeoutMs: AI_TIMEOUT_MS }),
+  askHealthQuestion: (question: string, patientId?: string) => requestJson<RAGAnswer>('/rag/ask', {
+    method: 'POST',
+    body: { question, ...(patientId ? { patient_id: patientId } : {}) },
+    timeoutMs: AI_TIMEOUT_MS,
+  }),
 }
 
 export const apiBaseUrl = API_BASE_URL || 'Vite proxy → http://127.0.0.1:8001'
